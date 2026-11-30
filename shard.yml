@@ -1,0 +1,10 @@
+name: garnet-platform-glfw-vulkan
+version: 0.1.0
+crystal: ">= 1.19.1"
+license: MIT
+description: Optional GLFW surface and presentation host for Garnet Vulkan
+dependencies:
+  glfw:
+    path: ../glfw.cr
+  garnet-renderer-vulkan:
+    path: ../renderer-vulkan
