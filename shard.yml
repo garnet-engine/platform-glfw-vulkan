@@ -5,6 +5,8 @@ license: MIT
 description: Optional GLFW surface and presentation host for Garnet Vulkan
 dependencies:
   glfw:
-    path: ../glfw.cr
+    github: garnet-engine/glfw.cr
+    branch: main
   garnet-renderer-vulkan:
-    path: ../renderer-vulkan
+    github: garnet-engine/renderer-vulkan
+    branch: main
