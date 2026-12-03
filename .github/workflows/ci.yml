@@ -38,3 +38,71 @@ jobs:
 
       - name: Type-check library
         run: CRYSTAL_PATH="src:$(crystal env CRYSTAL_PATH)" crystal build --no-codegen src/garnet-platform-glfw-vulkan.cr
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      GLFW_VERSION: "3.4"
+      MESA_VERSION: "26.3.1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: 1.19.1
+
+      - name: Install GLFW
+        run: |
+          curl -fsSL -o glfw.zip "https://github.com/glfw/glfw/releases/download/${GLFW_VERSION}/glfw-${GLFW_VERSION}.bin.WIN64.zip"
+          unzip -q glfw.zip -d "$RUNNER_TEMP"
+          glfw_lib="$(cygpath -w "$RUNNER_TEMP/glfw-${GLFW_VERSION}.bin.WIN64/lib-vc2022")"
+          echo "CRYSTAL_LIBRARY_PATH=$(crystal env CRYSTAL_LIBRARY_PATH);${glfw_lib}" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/glfw-${GLFW_VERSION}.bin.WIN64/lib-vc2022" >> "$GITHUB_PATH"
+
+      # VULKAN_SDK points vulkan.cr at vulkan-1.lib; the runtime provides
+      # the loader, vulkan-1.dll, which GLFW also loads for
+      # glfwCreateWindowSurface.
+      - name: Install the Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.321.1
+          install_runtime: true
+          cache: true
+          stripdown: true
+
+      - name: Add the Vulkan loader to PATH
+        run: |
+          sdk="$(cygpath -u "$VULKAN_SDK")"
+          loader="$(find "$sdk" "$(dirname "$sdk")" -iname vulkan-1.dll -path '*64*' 2>/dev/null | head -n 1)"
+          test -n "$loader" || loader="$(find "$sdk" "$(dirname "$sdk")" -iname vulkan-1.dll 2>/dev/null | head -n 1)"
+          test -n "$loader"
+          echo "$(dirname "$loader")" >> "$GITHUB_PATH"
+
+      # The runners have no GPU. Mesa's lavapipe is a software Vulkan
+      # driver with VK_KHR_win32_surface; elevated processes ignore
+      # VK_DRIVER_FILES, so it is registered in the registry instead.
+      - name: Install Mesa lavapipe
+        run: |
+          curl -fsSL -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/${MESA_VERSION}/mesa3d-${MESA_VERSION}-release-msvc.7z"
+          7z x -y -o"$RUNNER_TEMP/mesa" mesa.7z > /dev/null
+          icd="$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")"
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$icd" /t REG_DWORD /d 0 /f
+
+      - name: Install shards
+        run: shards install
+
+      - name: Build the window example
+        run: |
+          mkdir -p bin
+          crystal build examples/primitives.cr -o bin/primitives.exe
+
+      # Creates the window surface through glfwCreateWindowSurface and
+      # presents a few frames through the swapchain.
+      - name: Present frames through a GLFW window surface
+        env:
+          GARNET_EXAMPLE_FRAMES: "10"
+        run: ./bin/primitives.exe
